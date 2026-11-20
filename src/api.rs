@@ -422,9 +422,9 @@ pub fn check(request: CheckApiRequest) -> CheckApiResponse {
         .map(|(message, range)| CheckError {
             message: message.clone(),
             start_line: Some(range.start.line),
-            start_column: Some(range.start.column as u32),
+            start_column: Some(range.start.column),
             end_line: Some(range.end.line),
-            end_column: Some(range.end.column as u32),
+            end_column: Some(range.end.column),
             kind: "syntax_error".to_string(),
         })
         .collect();
@@ -446,9 +446,9 @@ pub fn check(request: CheckApiRequest) -> CheckApiResponse {
             CheckError {
                 message: e.to_string(),
                 start_line: location.map(|r| r.start.line),
-                start_column: location.map(|r| r.start.column as u32),
+                start_column: location.map(|r| r.start.column),
                 end_line: location.map(|r| r.end.line),
-                end_column: location.map(|r| r.end.column as u32),
+                end_column: location.map(|r| r.end.column),
                 kind: type_error_kind(&e),
             }
         })
@@ -574,9 +574,9 @@ pub fn lint(request: LintApiRequest) -> LintApiResponse {
                 severity: d.severity.to_string(),
                 help: d.help(),
                 start_line: range.as_ref().map(|r| r.start.line),
-                start_column: range.as_ref().map(|r| r.start.column as u32),
+                start_column: range.as_ref().map(|r| r.start.column),
                 end_line: range.as_ref().map(|r| r.end.line),
-                end_column: range.as_ref().map(|r| r.end.column as u32),
+                end_column: range.as_ref().map(|r| r.end.column),
             }
         })
         .collect();
