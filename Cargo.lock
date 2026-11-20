@@ -19,9 +19,9 @@ dependencies = [
 
 [[package]]
 name = "ammonia"
-version = "4.2.4"
+version = "4.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1f45dfa685e1ec33b1bf1a3b93b8047cbdbef41b6040deebbe6bea7720a45574"
+checksum = "b34ca49e407c06daac53f0c4debe8ff5df9cc2a4e9369d164a5d86ef8c219319"
 dependencies = [
  "cssparser",
  "html5ever",
@@ -1307,9 +1307,9 @@ dependencies = [
 
 [[package]]
 name = "mq-check"
-version = "0.10.1"
+version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fdca033b3bb486c6e03cf0c6a1507911e01931ffcfe8feee42bb3e9c003cb3e8"
+checksum = "3c0873c2809812a30cb9fbdcdc524a0b97a953bef982180eb2cafade6c3efe0d"
 dependencies = [
  "miette",
  "mq-hir",
@@ -1323,18 +1323,18 @@ dependencies = [
 
 [[package]]
 name = "mq-formatter"
-version = "0.10.1"
+version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3740166097bfda3f6278648816c3c3c03f831dd81f17ca56c4e2bfb6c9bdf875"
+checksum = "c19ada7bcd8f31032f35ffed683d12b9a42dee22540cfe40fd0905b1ee96bd2f"
 dependencies = [
  "mq-lang",
 ]
 
 [[package]]
 name = "mq-help"
-version = "0.10.1"
+version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "135969d73b71931c19e414b3223f28b902da233033cb0d3da2cb09794bde065a"
+checksum = "7718c4ca33494e7ea3adf6cbf9364e909766447af20029d859577c5232b961ea"
 dependencies = [
  "colored",
  "mq-lang",
@@ -1343,9 +1343,9 @@ dependencies = [
 
 [[package]]
 name = "mq-hir"
-version = "0.10.1"
+version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5f9f736c2ba6f7c0c692d8bc2ec61331660705d3eb801ca38dfcaac7e5cf274f"
+checksum = "d167e62b4f946f66327fe7075dfe440b4e122738ba2be29006adcdd1ad333bb8"
 dependencies = [
  "itertools 0.15.0",
  "mq-help",
@@ -1359,9 +1359,9 @@ dependencies = [
 
 [[package]]
 name = "mq-lang"
-version = "0.10.1"
+version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b50f2eae6a344fdfc3253f36b7edfb53d634f36c69a6cb55f0b18801e5600d70"
+checksum = "fda0286cfb30ffee8216f4f13a65fc3e6282303cfa2ce26c7dc3dd88d0103142"
 dependencies = [
  "ammonia",
  "base64 0.23.1",
@@ -1397,6 +1397,7 @@ dependencies = [
  "smol_str",
  "string-interner",
  "strsim",
+ "thin-vec",
  "thiserror",
  "toml",
  "toon-format",
@@ -1412,9 +1413,9 @@ dependencies = [
 
 [[package]]
 name = "mq-lint"
-version = "0.10.1"
+version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "47eed29274c715b49254f6f66810d1bc48e48bfe9ee46423b806015c7b42a311"
+checksum = "9486afa4cd67e62dedb3d83c1c10490ae583556b932fd057c029fbd4db635799"
 dependencies = [
  "mq-hir",
  "mq-lang",
@@ -1423,9 +1424,9 @@ dependencies = [
 
 [[package]]
 name = "mq-macros"
-version = "0.10.1"
+version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b3efb029c6b7f53c87777ec95c20afb797a51e7b500e22e4fb7a060e40a4a429"
+checksum = "53b3cf0c977bbfab2c31d0a49ed25d3c0e2c5dd1f3a649c017d8575bbe1fe380"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1434,12 +1435,13 @@ dependencies = [
 
 [[package]]
 name = "mq-markdown"
-version = "0.10.1"
+version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65339fd312f65e5c636d54851a3f6997055e43950cc46a67b4bdd847b4352352"
+checksum = "ea9d0583f571d2955fa43e8078621f27da0c8835071258d0bfc822a8e7ea4c6d"
 dependencies = [
  "ego-tree",
  "itertools 0.15.0",
+ "memchr",
  "miette",
  "rustc-hash",
  "scraper",
@@ -1454,7 +1456,7 @@ dependencies = [
 
 [[package]]
 name = "mq-web-api"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "axum",
  "colored",
@@ -2436,6 +2438,12 @@ checksum = "5fed54709c5b3a53d09bb1c113ea4f5ceafd1e772ddcb0030a82e1d56c087b08"
 dependencies = [
  "new_debug_unreachable",
 ]
+
+[[package]]
+name = "thin-vec"
+version = "0.2.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d6a4b9ba8738cb4a4f399d37e266becfd475e75eb73425b87a05a2f2039ba63e"
 
 [[package]]
 name = "thiserror"
