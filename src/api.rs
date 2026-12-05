@@ -415,7 +415,7 @@ pub fn batch_query(
 ///
 /// Always returns HTTP 200 — errors are data, not exceptional failures.
 pub fn check(request: CheckApiRequest) -> CheckApiResponse {
-    let (_, parse_errors) = mq_lang::parse_recovery(&request.query);
+    let (_, parse_errors) = mq_syntax::parse_recovery(&request.query);
     let syntax_errors: Vec<_> = parse_errors
         .error_ranges(&request.query)
         .into_iter()
