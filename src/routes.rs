@@ -46,9 +46,9 @@ pub(crate) const PROBE_TARGET: &str = "mq_web_api::probe";
 
 /// Opens the span covering one request.
 ///
-/// It records the path only: the full URI would put the query string, and with
-/// it `GET /query` inputs, into logs and traces. `otel.name` uses the route
-/// pattern so that requests group by endpoint.
+/// It records the route pattern, never the URI: the query string carries
+/// `GET /query` inputs and the path of `POST /{query}` is the query itself.
+/// Neither may end up in logs or traces.
 fn request_span(request: &Request) -> tracing::Span {
     let method = request.method();
     let path = request.uri().path();
@@ -56,6 +56,8 @@ fn request_span(request: &Request) -> tracing::Span {
         .extensions()
         .get::<MatchedPath>()
         .map(MatchedPath::as_str);
+    // A request no route matched may still have a query in its path.
+    let logged_path = route.unwrap_or("<unmatched>");
     let name = route.map_or_else(|| method.to_string(), |route| format!("{method} {route}"));
     let request_id = request
         .headers()
@@ -69,7 +71,7 @@ fn request_span(request: &Request) -> tracing::Span {
                 $($target)*
                 "request",
                 method = %method,
-                path = %path,
+                path = %logged_path,
                 request_id = %request_id,
                 otel.name = %name,
                 otel.kind = "server",
