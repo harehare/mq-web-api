@@ -275,8 +275,25 @@ With `METRICS_ENABLED=true`, `GET /metrics` exposes: `mq_http_requests_total{sta
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | — | OTLP exporter endpoint (e.g. `http://localhost:4317`) |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | — | OTLP endpoint (e.g. `http://localhost:4317`). Over HTTP, `/v1/traces` is appended |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | — | Full traces URL, used as is |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | `grpc` | `grpc` or `http/protobuf` |
+| `OTEL_EXPORTER_OTLP_HEADERS` | — | Extra request headers, `key=value` pairs separated by commas |
+| `OTEL_TRACES_SAMPLER` | `parentbased_always_on` | e.g. `parentbased_traceidratio` |
+| `OTEL_TRACES_SAMPLER_ARG` | — | Sampling ratio from `0.0` to `1.0` |
 | `OTEL_SERVICE_NAME` | `mq-web-api` | Service name reported to the collector |
+
+Tracing is off unless one of the two endpoint variables is set. `/health`, `/ready` and `/metrics` requests are not exported. Spans follow the log filter, so a `RUST_LOG` stricter than `mq_web_api=info` exports no request traces.
+
+To send traces to [Sentry](https://docs.sentry.io/concepts/otlp/), copy the OTLP URL and public key from the project settings:
+
+```bash
+OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=https://<host>/api/<project-id>/integration/otlp/v1/traces
+OTEL_EXPORTER_OTLP_TRACES_HEADERS="x-sentry-auth=sentry sentry_key=<public-key>"
+OTEL_TRACES_SAMPLER=parentbased_traceidratio
+OTEL_TRACES_SAMPLER_ARG=0.1
+```
 
 ## Usage
 

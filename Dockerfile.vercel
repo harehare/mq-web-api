@@ -4,7 +4,7 @@ FROM rust:1.99.0-slim@sha256:2752b332db73fdbb7dc576f06c82ed1f312005784ef913d7e04
 WORKDIR /usr/src/app
 COPY . /usr/src/app
 
-RUN cargo build --bin mq-web-api --release
+RUN cargo build --bin mq-web-api --release --features otel
 
 FROM gcr.io/distroless/cc:nonroot
 
