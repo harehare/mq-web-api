@@ -1,6 +1,6 @@
 use axum::{
     Router,
-    extract::Request,
+    extract::{MatchedPath, Request},
     http::{HeaderName, Method, StatusCode},
     middleware,
     response::{Redirect, Response},
@@ -39,6 +39,55 @@ use crate::{
 };
 
 const REQUEST_ID_HEADER: &str = "x-request-id";
+
+/// Target of the spans of health, readiness and metrics requests. They are
+/// logged like any other request but left out of exported traces.
+pub(crate) const PROBE_TARGET: &str = "mq_web_api::probe";
+
+/// Opens the span covering one request.
+///
+/// It records the route pattern, never the URI: the query string carries
+/// `GET /query` inputs and the path of `POST /{query}` is the query itself.
+/// Neither may end up in logs or traces.
+fn request_span(request: &Request) -> tracing::Span {
+    let method = request.method();
+    let path = request.uri().path();
+    let route = request
+        .extensions()
+        .get::<MatchedPath>()
+        .map(MatchedPath::as_str);
+    // A request no route matched may still have a query in its path.
+    let logged_path = route.unwrap_or("<unmatched>");
+    let name = route.map_or_else(|| method.to_string(), |route| format!("{method} {route}"));
+    let request_id = request
+        .headers()
+        .get(REQUEST_ID_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("-");
+
+    macro_rules! span {
+        ($($target:tt)*) => {
+            tracing::info_span!(
+                $($target)*
+                "request",
+                method = %method,
+                path = %logged_path,
+                request_id = %request_id,
+                otel.name = %name,
+                otel.kind = "server",
+                otel.status_code = tracing::field::Empty,
+                http.route = route,
+                http.response.status_code = tracing::field::Empty,
+            )
+        };
+    }
+
+    if matches!(path, "/health" | "/ready" | "/metrics") {
+        span!(target: PROBE_TARGET,)
+    } else {
+        span!()
+    }
+}
 
 /// Builds the router with all routes and middleware for `config`.
 ///
@@ -170,23 +219,14 @@ pub fn create_router(
                 ))
                 .layer(
                     TraceLayer::new_for_http()
-                        // The default span records the full URI; that would put the query string,
-                        // and with it GET /query inputs, into every log line.
-                        .make_span_with(|request: &Request| {
-                            let request_id = request
-                                .headers()
-                                .get(REQUEST_ID_HEADER)
-                                .and_then(|v| v.to_str().ok())
-                                .unwrap_or("-");
-                            tracing::info_span!(
-                                "request",
-                                method = %request.method(),
-                                path = %request.uri().path(),
-                                request_id = %request_id,
-                            )
-                        })
+                        .make_span_with(request_span)
                         .on_response(
-                            |response: &Response, latency: Duration, _span: &tracing::Span| {
+                            |response: &Response, latency: Duration, span: &tracing::Span| {
+                                let status = response.status();
+                                span.record("http.response.status_code", status.as_u16());
+                                if status.is_server_error() {
+                                    span.record("otel.status_code", "ERROR");
+                                }
                                 info!(
                                     "response latency: {:.2}ms, status: {}",
                                     latency.as_secs_f64() * 1000.0,

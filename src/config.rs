@@ -17,8 +17,12 @@ pub struct Config {
     pub cors_origins: Vec<String>,
     /// Request rate limiting settings.
     pub rate_limit: RateLimitConfig,
-    /// OTLP exporter endpoint (e.g. `http://localhost:4317`). Requires the `otel` feature.
-    pub otel_endpoint: Option<String>,
+    /// Export traces over OTLP. Set when an OTLP endpoint variable is present;
+    /// the exporter reads the endpoint and headers from the environment itself.
+    /// Requires the `otel` feature.
+    pub otel_enabled: bool,
+    /// Transport used by the OTLP exporter.
+    pub otel_protocol: OtelProtocol,
     /// Service name reported to the OpenTelemetry collector.
     pub otel_service_name: String,
     /// Maximum duration a single query evaluation may run before it's aborted.
@@ -53,6 +57,31 @@ pub struct Config {
     pub shutdown_drain: Duration,
     /// Maximum time to wait for in-flight requests after the listener closed.
     pub shutdown_timeout: Duration,
+}
+
+/// OTLP transport.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OtelProtocol {
+    /// gRPC, as accepted by collectors on port 4317.
+    Grpc,
+    /// Protobuf over HTTP, as accepted by Sentry and collectors on port 4318.
+    HttpProtobuf,
+}
+
+impl FromStr for OtelProtocol {
+    type Err = ();
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        // Case-insensitive like the SDK, which reads the same variables when the
+        // exporter is built and fails if it disagrees with the chosen transport.
+        if value.eq_ignore_ascii_case("grpc") {
+            Ok(Self::Grpc)
+        } else if value.eq_ignore_ascii_case("http/protobuf") {
+            Ok(Self::HttpProtobuf)
+        } else {
+            Err(())
+        }
+    }
 }
 
 /// API key authentication settings.
@@ -91,11 +120,12 @@ impl Default for Config {
         Self {
             host: "0.0.0.0".to_string(),
             port: 8080,
-            log_level: "mq_web_api=debug,tower_http=debug".to_string(),
+            log_level: "mq_web_api=debug,tower_http=debug,opentelemetry=warn".to_string(),
             log_format: LogFormat::Json,
             cors_origins: vec!["*".to_string()],
             rate_limit: RateLimitConfig::default(),
-            otel_endpoint: None,
+            otel_enabled: false,
+            otel_protocol: OtelProtocol::Grpc,
             otel_service_name: "mq-web-api".to_string(),
             query_timeout: Duration::from_secs(10),
             query_cache: QueryCacheConfig::default(),
@@ -213,11 +243,19 @@ impl Config {
             }
         }
 
-        if let Ok(endpoint) = env::var("OTEL_EXPORTER_OTLP_ENDPOINT")
-            && !endpoint.is_empty()
-        {
-            config.otel_endpoint = Some(endpoint);
-        }
+        config.otel_enabled = [
+            "OTEL_EXPORTER_OTLP_ENDPOINT",
+            "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+        ]
+        .iter()
+        .any(|name| env::var(name).is_ok_and(|value| !value.is_empty()));
+
+        // The signal-specific variable wins over the general one.
+        env_override("OTEL_EXPORTER_OTLP_PROTOCOL", &mut config.otel_protocol);
+        env_override(
+            "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL",
+            &mut config.otel_protocol,
+        );
 
         if let Ok(service_name) = env::var("OTEL_SERVICE_NAME")
             && !service_name.is_empty()
@@ -367,6 +405,7 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rstest::rstest;
 
     #[test]
     fn test_bind_address() {
@@ -415,6 +454,22 @@ mod tests {
         let debug = format!("{:?}", config);
         assert!(!debug.contains("sk_live_super_secret"), "{debug}");
         assert!(debug.contains("1 redacted"), "{debug}");
+    }
+
+    #[rstest]
+    #[case("grpc", Ok(OtelProtocol::Grpc))]
+    #[case("GRPC", Ok(OtelProtocol::Grpc))]
+    #[case("gRPC", Ok(OtelProtocol::Grpc))]
+    #[case("http/protobuf", Ok(OtelProtocol::HttpProtobuf))]
+    #[case("HTTP/PROTOBUF", Ok(OtelProtocol::HttpProtobuf))]
+    #[case("Http/Protobuf", Ok(OtelProtocol::HttpProtobuf))]
+    #[case("http/json", Err(()))]
+    #[case("", Err(()))]
+    fn test_otel_protocol_from_str(
+        #[case] value: &str,
+        #[case] expected: Result<OtelProtocol, ()>,
+    ) {
+        assert_eq!(value.parse::<OtelProtocol>(), expected);
     }
 
     #[test]

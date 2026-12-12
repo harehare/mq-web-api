@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
-use tracing::{debug, error};
+use tracing::{debug, error, info_span};
 use utoipa::{
     Modify, OpenApi, ToSchema,
     openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme},
@@ -47,6 +47,7 @@ pub struct AppState {
 /// Waits up to `query_timeout` for a free evaluation slot. The permit is meant
 /// to be moved into the blocking task, so a slot stays taken for as long as the
 /// work really runs, even after the HTTP request that started it timed out.
+#[tracing::instrument(name = "query_slot_wait", skip_all)]
 async fn acquire_query_slot(state: &AppState) -> Result<OwnedSemaphorePermit, ProblemDetails> {
     match tokio::time::timeout(
         state.query_timeout,
@@ -131,9 +132,10 @@ async fn run_query(
     let permit = acquire_query_slot(state).await?;
     let timeout = state.query_timeout;
     let started = Instant::now();
+    let span = info_span!("query_eval");
     let result = tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        crate::api::query(request, timeout)
+        span.in_scope(|| crate::api::query(request, timeout))
     })
     .await
     .map_err(|e| task_failed("Query", e))?;
@@ -389,9 +391,10 @@ pub async fn post_batch_api(
     let timeout = state.query_timeout;
     let batch_timeout = state.batch_timeout;
     let started = Instant::now();
+    let span = info_span!("batch_eval", documents = request.inputs.len());
     let result = tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        crate::api::batch_query(request, timeout, batch_timeout)
+        span.in_scope(|| crate::api::batch_query(request, timeout, batch_timeout))
     })
     .await
     .map_err(|e| task_failed("Batch", e))?;

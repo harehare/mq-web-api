@@ -1,7 +1,12 @@
 use std::{future::IntoFuture, net::SocketAddr, sync::Arc, sync::atomic::Ordering};
 use tokio::signal;
 use tracing::{error, info, warn};
-use tracing_subscriber::{EnvFilter, fmt, layer::SubscriberExt, util::SubscriberInitExt};
+use tracing_subscriber::{EnvFilter, Layer, fmt, layer::SubscriberExt, util::SubscriberInitExt};
+
+#[cfg(feature = "otel")]
+use crate::{config::OtelProtocol, routes::PROBE_TARGET};
+#[cfg(feature = "otel")]
+use tracing_subscriber::filter::filter_fn;
 
 #[cfg(feature = "otel")]
 static TRACER_PROVIDER: std::sync::OnceLock<opentelemetry_sdk::trace::SdkTracerProvider> =
@@ -19,78 +24,66 @@ use crate::{
 
 /// Builds and installs a global tracing subscriber.
 ///
-/// When the `otel` feature is enabled and `config.otel_endpoint` is set,
+/// When the `otel` feature is enabled and `config.otel_enabled` is set,
 /// an OTLP span exporter is attached so traces are forwarded to the
-/// configured OpenTelemetry collector.
+/// configured backend.
 pub fn init_tracing(config: &Config) {
     let env_filter =
         EnvFilter::try_from_default_env().unwrap_or_else(|_| config.log_level.clone().into());
 
+    let fmt_layer = match config.log_format {
+        LogFormat::Json => fmt::layer().json().boxed(),
+        LogFormat::Text => fmt::layer().boxed(),
+    };
+
+    let registry = tracing_subscriber::registry()
+        .with(env_filter)
+        .with(fmt_layer);
+
     #[cfg(feature = "otel")]
-    if let Some(ref endpoint) = config.otel_endpoint {
-        use opentelemetry::KeyValue;
-        use opentelemetry::trace::TracerProvider as _;
-        use opentelemetry_otlp::WithExportConfig;
-        use opentelemetry_sdk::{Resource, trace::SdkTracerProvider};
+    let registry = registry.with(config.otel_enabled.then(|| otel_layer(config)));
 
-        let exporter = opentelemetry_otlp::SpanExporter::builder()
-            .with_tonic()
-            .with_endpoint(endpoint)
-            .build()
-            .expect("Failed to build OTLP span exporter");
+    registry.init();
+}
 
-        let resource = Resource::builder()
-            .with_attribute(KeyValue::new(
-                "service.name",
-                config.otel_service_name.clone(),
-            ))
-            .build();
+/// Builds the layer that exports spans over OTLP. Endpoint, headers, timeout and
+/// sampler are read by the SDK from the standard `OTEL_*` variables.
+#[cfg(feature = "otel")]
+fn otel_layer<S>(config: &Config) -> impl tracing_subscriber::Layer<S>
+where
+    S: tracing::Subscriber + for<'a> tracing_subscriber::registry::LookupSpan<'a>,
+{
+    use opentelemetry::KeyValue;
+    use opentelemetry::trace::TracerProvider as _;
+    use opentelemetry_sdk::{Resource, trace::SdkTracerProvider};
 
-        let provider = SdkTracerProvider::builder()
-            .with_batch_exporter(exporter)
-            .with_resource(resource)
-            .build();
-
-        opentelemetry::global::set_tracer_provider(provider.clone());
-
-        // Store for graceful shutdown on server exit.
-        let _ = TRACER_PROVIDER.set(provider.clone());
-
-        // Create an otel layer per format branch to avoid type-inference conflicts
-        // between JsonFields and DefaultFields formatter types.
-        match config.log_format {
-            LogFormat::Json => {
-                tracing_subscriber::registry()
-                    .with(env_filter)
-                    .with(fmt::layer().json())
-                    .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("mq-web-api")))
-                    .init();
-            }
-            LogFormat::Text => {
-                tracing_subscriber::registry()
-                    .with(env_filter)
-                    .with(fmt::layer())
-                    .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("mq-web-api")))
-                    .init();
-            }
-        }
-        return;
+    let builder = opentelemetry_otlp::SpanExporter::builder();
+    let exporter = match config.otel_protocol {
+        OtelProtocol::Grpc => builder.with_tonic().build(),
+        OtelProtocol::HttpProtobuf => builder.with_http().build(),
     }
+    .expect("Failed to build OTLP span exporter");
 
-    match config.log_format {
-        LogFormat::Json => {
-            tracing_subscriber::registry()
-                .with(env_filter)
-                .with(fmt::layer().json())
-                .init();
-        }
-        LogFormat::Text => {
-            tracing_subscriber::registry()
-                .with(env_filter)
-                .with(fmt::layer())
-                .init();
-        }
-    }
+    let resource = Resource::builder()
+        .with_attribute(KeyValue::new(
+            "service.name",
+            config.otel_service_name.clone(),
+        ))
+        .build();
+
+    let provider = SdkTracerProvider::builder()
+        .with_batch_exporter(exporter)
+        .with_resource(resource)
+        .build();
+
+    opentelemetry::global::set_tracer_provider(provider.clone());
+
+    // Store for graceful shutdown on server exit.
+    let _ = TRACER_PROVIDER.set(provider.clone());
+
+    tracing_opentelemetry::layer()
+        .with_tracer(provider.tracer("mq-web-api"))
+        .with_filter(filter_fn(|metadata| metadata.target() != PROBE_TARGET))
 }
 
 /// Routes panics into the structured log and the panic counter instead of
