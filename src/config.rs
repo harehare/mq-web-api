@@ -72,10 +72,14 @@ impl FromStr for OtelProtocol {
     type Err = ();
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
-        match value {
-            "grpc" => Ok(Self::Grpc),
-            "http/protobuf" => Ok(Self::HttpProtobuf),
-            _ => Err(()),
+        // Case-insensitive like the SDK, which reads the same variables when the
+        // exporter is built and fails if it disagrees with the chosen transport.
+        if value.eq_ignore_ascii_case("grpc") {
+            Ok(Self::Grpc)
+        } else if value.eq_ignore_ascii_case("http/protobuf") {
+            Ok(Self::HttpProtobuf)
+        } else {
+            Err(())
         }
     }
 }
@@ -401,6 +405,7 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rstest::rstest;
 
     #[test]
     fn test_bind_address() {
@@ -449,6 +454,22 @@ mod tests {
         let debug = format!("{:?}", config);
         assert!(!debug.contains("sk_live_super_secret"), "{debug}");
         assert!(debug.contains("1 redacted"), "{debug}");
+    }
+
+    #[rstest]
+    #[case("grpc", Ok(OtelProtocol::Grpc))]
+    #[case("GRPC", Ok(OtelProtocol::Grpc))]
+    #[case("gRPC", Ok(OtelProtocol::Grpc))]
+    #[case("http/protobuf", Ok(OtelProtocol::HttpProtobuf))]
+    #[case("HTTP/PROTOBUF", Ok(OtelProtocol::HttpProtobuf))]
+    #[case("Http/Protobuf", Ok(OtelProtocol::HttpProtobuf))]
+    #[case("http/json", Err(()))]
+    #[case("", Err(()))]
+    fn test_otel_protocol_from_str(
+        #[case] value: &str,
+        #[case] expected: Result<OtelProtocol, ()>,
+    ) {
+        assert_eq!(value.parse::<OtelProtocol>(), expected);
     }
 
     #[test]
