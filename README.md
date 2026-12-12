@@ -283,7 +283,7 @@ With `METRICS_ENABLED=true`, `GET /metrics` exposes: `mq_http_requests_total{sta
 | `OTEL_TRACES_SAMPLER_ARG` | — | Sampling ratio from `0.0` to `1.0` |
 | `OTEL_SERVICE_NAME` | `mq-web-api` | Service name reported to the collector |
 
-Tracing is off unless one of the two endpoint variables is set. `/health`, `/ready` and `/metrics` requests are not exported. Spans follow the log filter, so a `RUST_LOG` stricter than `mq_web_api=info` exports no request traces.
+Tracing is off unless one of the two endpoint variables is set. `/health`, `/ready` and `/metrics` requests are not exported. What is exported follows `RUST_LOG`, the same filter as the log output: a `RUST_LOG` stricter than `mq_web_api=info` exports no request traces, and the default (`debug`) also attaches debug log lines, which include query text, to the spans. Set `RUST_LOG=mq_web_api=info,tower_http=info,opentelemetry=warn` in production.
 
 To send traces to [Sentry](https://docs.sentry.io/concepts/otlp/), copy the OTLP URL and public key from the project settings:
 

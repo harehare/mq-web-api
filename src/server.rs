@@ -83,10 +83,7 @@ where
 
     tracing_opentelemetry::layer()
         .with_tracer(provider.tracer("mq-web-api"))
-        .with_filter(filter_fn(|metadata| {
-            // Debug events echo queries, so only info and above leave the process.
-            metadata.target() != PROBE_TARGET && *metadata.level() <= tracing::Level::INFO
-        }))
+        .with_filter(filter_fn(|metadata| metadata.target() != PROBE_TARGET))
 }
 
 /// Routes panics into the structured log and the panic counter instead of
