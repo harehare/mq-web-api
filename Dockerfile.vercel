@@ -10,4 +10,7 @@ FROM gcr.io/distroless/cc:nonroot
 
 COPY --from=builder --chown=nonroot:nonroot /usr/src/app/target/release/mq-web-api /usr/local/bin/mq-web-api
 
+# Keep debug events, which echo query text, out of logs and exported traces.
+ENV RUST_LOG=mq_web_api=info,tower_http=info,opentelemetry=warn
+
 ENTRYPOINT ["/usr/local/bin/mq-web-api"]
